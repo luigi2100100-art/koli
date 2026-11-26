@@ -1,0 +1,151 @@
+name: Download FDA warning letters
+on: workflow_dispatch
+permissions: {}
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download letters
+        run: |
+          cat > get.py <<'PY'
+          import os, time, urllib.request
+          from html.parser import HTMLParser
+
+          BASE = "https://www.fda.gov/inspections-compliance-enforcement-and-criminal-investigations/warning-letters/"
+          SLUGS = """
+          mahita-llc-dba-pushmycart-716286-11172025
+          handelnine-global-llc-dba-navafresh-716013-11172025
+          swift-digital-group-llc-dba-swadesii-716644-11172025
+          varunkart-group-llc-dba-organic-wellnesses-716154-11172025
+          distacart-inc-716212-11172025
+          123herbals-719198-11132025
+          ibspotcom-inc-715657-10272025
+          time-challenger-labs-international-inc-706900-09182025
+          stellalife-inc-712804-09162025
+          blue-forest-farms-llc-711990-09112025
+          purerawz-715218-09082025
+          green-vitality-dba-gr33n-710151-08252025
+          my-holistic-honey-co-shenzhen-qanhai-wanb-express-supply-chain-co-ltd-712052-08252025
+          homeopathic-educational-services-dba-homeopathic-family-medicine-708635-08252025
+          mel-honey-us-709535-08252025
+          supply-center-usa-710859-08252025
+          trew-balance-709880-08252025
+          life-enthusiast-co-op-709315-08252025
+          vacation-inc-706039-08062025
+          kalani-ab-dba-kalani-sunwear-710998-08062025
+          k-care-organics-711000-08062025
+          fallien-cosmeceuticals-ltd-dba-fallene-ltd-711006-08062025
+          supergoop-711018-08062025
+          confer-707691-08012025
+          alzclipp-uniuni-711274-07292025
+          stnr-creations-llc-698700-07162025
+          scope-health-inc-695085-07092025
+          revitalize-energy-inc-712417-07092025
+          thea-pharma-inc-712416-07092025
+          eyetech-one-llc-712438-07092025
+          covalent-medical-695839-07092025
+          thang-botanicals-inc-dba-7ohmz-7-ohmz-or-7ohmz-710190-06252025
+          my-smoke-wholesale-710314-06252025
+          hydroxie-llc-709661-06252025
+          relax-relief-rejuvenate-trading-llc-dba-rrr-trading-or-edp-kratom-709475-06252025
+          shaman-botanicals-llc-709622-06252025
+          7tabz-retail-llc-709546-06252025
+          royal-diamond-imports-inc-709540-06252025
+          indulgerx-brands-inc-703668-06162025
+          nefeteri-wellness-709332-05302025
+          bio-wellness-444-llc-709333-05302025
+          fishmoxfishflexsimple-pet-health-llc-707196-05082025
+          supreme-rejuvenation-llc-700749-05052025
+          tko-distribution-llc-696557-04172025
+          amazoncom-inc-689355-04172025
+          gluten-free-remedies-llc-687832-04152025
+          baileys-wellness-llc-dba-baileys-cbd-701066-04072025
+          holista-llc-dba-holistapet-699082-04072025
+          house-alchemy-llc-dba-cbd-dog-health-hamet-love-llc-dba-mycodog-701064-04072025
+          mother-earth-minerals-inc-692527-03282025
+          naturista-store-llc-701480-03262025
+          latro-inc-698196-03252025
+          bpi-labs-llc-699533-03202025
+          kabana-skin-care-688254-03122025
+          colabs-intl-corp-688285-03122025
+          waxhead-sun-defense-company-688286-03122025
+          pico-iv-inc-700591-03062025
+          c-naturistics-693439-03042025
+          julian-naya-beauty-llc-699782-03032025
+          fox-pharma-llc-699225-03032025
+          hyaluron-pen-store-llc-dba-glow-nest-beauty-700256-03032025
+          filler-lux-dba-filler-lux-usa-699221-03032025
+          vivid-scientific-llc-699226-03032025
+          amazoncom-inc-695821-03032025
+          tktx-numb-store-697051-02252025
+          tktx-numbing-cream-usa-702106-02252025
+          tktx-usa-698435-02252025
+          tktx-store-698371-02252025
+          mihon-corp-dba-vitalityvita-and-boulla-llc-698165-01162025
+          """.split()
+
+          class Text(HTMLParser):
+              SKIP = {"script", "style", "nav", "header", "footer", "noscript"}
+              BREAK = {"p", "br", "div", "li", "tr", "h1", "h2", "h3", "h4", "table", "ul", "ol"}
+              def __init__(self):
+                  super().__init__()
+                  self.skip = self.main = 0
+                  self.all, self.body = [], []
+              def add(self, s):
+                  if not self.skip:
+                      self.all.append(s)
+                      if self.main:
+                          self.body.append(s)
+              def handle_starttag(self, tag, attrs):
+                  if tag in self.SKIP: self.skip += 1
+                  if tag in ("main", "article"): self.main += 1
+                  if tag in self.BREAK: self.add("\n")
+              def handle_endtag(self, tag):
+                  if tag in self.SKIP and self.skip: self.skip -= 1
+                  if tag in ("main", "article") and self.main: self.main -= 1
+                  if tag in self.BREAK: self.add("\n")
+              def handle_data(self, data):
+                  self.add(data)
+
+          def to_text(html):
+              p = Text()
+              p.feed(html)
+              raw = "".join(p.body or p.all)
+              return "\n".join(" ".join(l.split()) for l in raw.splitlines() if l.strip())
+
+          os.makedirs("letters/html", exist_ok=True)
+          os.makedirs("letters/text", exist_ok=True)
+          failed = []
+          for n, slug in enumerate(SLUGS, 1):
+              url = BASE + slug
+              try:
+                  req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (personal research download)"})
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      final, data = r.geturl(), r.read()
+                  text = to_text(data.decode("utf-8", "replace"))
+                  if "apology" in final or "warning letter" not in text.lower():
+                      raise ValueError("page returned is not a warning letter (possibly blocked)")
+                  with open(f"letters/html/{slug}.html", "wb") as f:
+                      f.write(data)
+                  with open(f"letters/text/{slug}.txt", "w", encoding="utf-8") as f:
+                      f.write(url + "\n\n" + text)
+                  print(n, "OK", slug, flush=True)
+              except Exception as e:
+                  failed.append(f"{url}  ->  {e}")
+                  print(n, "FAILED", slug, e, flush=True)
+              time.sleep(5)
+
+          summary = f"Saved {len(SLUGS) - len(failed)} of {len(SLUGS)} letters."
+          with open("letters/summary.txt", "w") as f:
+              f.write("\n".join([summary] + failed))
+          print(summary)
+          raise SystemExit(1 if failed else 0)
+          PY
+          python3 get.py
+      - name: Make zip
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fda-warning-letters
+          path: letters/
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                
